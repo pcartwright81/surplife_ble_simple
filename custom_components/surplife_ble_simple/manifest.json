@@ -1,10 +1,17 @@
 {
   "domain": "surplife_ble_simple",
   "name": "Surplife BLE Simple",
-  "codeowners": [],
+  "bluetooth": [
+    {
+      "service_uuid": "0000c04c-0000-1000-8000-00805f9b34fb"
+    }
+  ],
+  "codeowners": ["@pcartwright81"],
   "config_flow": true,
-  "dependencies": ["bluetooth"],
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/pcartwright81/surplife_ble_simple",
   "iot_class": "local_push",
-  "requirements": ["bleak", "bleak-retry-connector"],
+  "issue_tracker": "https://github.com/pcartwright81/surplife_ble_simple/issues",
+  "requirements": ["bleak-retry-connector>=3.5.0"],
   "version": "1.0.0"
 }
