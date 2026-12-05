@@ -4,8 +4,8 @@ A custom Home Assistant integration for Surplife BLE lights.
 
 ## Features
 - **Local Control**: Works directly via Bluetooth Low Energy (BLE).
-- **Discovery**: Automatically discovers compatible devices.
-- **Control**: Supports On/Off and RGB color control.
+- **Discovery**: Automatically discovers compatible devices via Bluetooth.
+- **Control**: Supports On/Off, RGB color, and brightness control.
 
 ## Installation
 
@@ -20,11 +20,11 @@ A custom Home Assistant integration for Surplife BLE lights.
 
 ## Configuration
 1. Go to **Settings > Devices & Services**.
-2. Click **Add Integration** and search for "Surplife BLE Simple".
-3. Wait for the scan to complete and select your device from the list.
+2. Discovered lights appear automatically, or click **Add Integration** and search for "Surplife BLE Simple".
+3. Confirm or select your device from the list.
 
 ## Supported Hardware
-This integration supports devices advertising the Service UUID `0000e04c-0000-1000-8000-00805f9b34fb`.
+This integration supports devices advertising the Service UUID `0000c04c-0000-1000-8000-00805f9b34fb`.
 
 ## Troubleshooting
 - Ensure your Home Assistant host has a working Bluetooth adapter.

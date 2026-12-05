@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools", "wheel"]
+requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,9 +7,13 @@ name = "surplife_ble_simple"
 version = "1.0.0"
 description = "Surplife BLE Simple Home Assistant Integration"
 readme = "README.md"
+requires-python = ">=3.12"
 authors = [{ name = "Patrick Cartwright", email = "pcartwright81@gmail.com" }]
 license = { text = "Apache-2.0" }
-dependencies = ["bleak", "bleak-retry-connector"]
+dependencies = [
+    "bleak>=0.21.1,<2.0",
+    "bleak-retry-connector>=3.5.0,<5.0",
+]
 
 [project.urls]
 "Source Code" = "https://github.com/pcartwright81/surplife_ble_simple"
@@ -24,11 +28,24 @@ profile = "black"
 [tool.black]
 line-length = 88
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_unused_ignores = true
+ignore_missing_imports = true
+namespace_packages = true
+explicit_package_bases = true
+
 # Development dependencies
 [project.optional-dependencies]
 dev = [
-    "black",
-    "isort",
-    "flake8",
-    "homeassistant",         # For local development intellisense
+    "black>=24.0",
+    "isort>=5.13",
+    "flake8>=7.0",
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "homeassistant>=2024.6.0",
 ]
