@@ -86,8 +86,43 @@ def test_light_entity_delegates_commands_and_subscribes_updates() -> None:
     asyncio.run(_run())
 
 
+def test_light_entity_restores_last_state_safely() -> None:
+    """Entity restores valid prior power, RGB, and brightness without crashing on bad data."""
+
+    async def _run() -> None:
+        hass = MagicMock()
+        entry: ConfigEntry[Any] = ConfigEntry(
+            data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, title="Desk Strip"
+        )
+        device = SurplifeBLEDevice(hass, entry, "AA:BB:CC:DD:EE:FF")
+        entity = SurplifeBLELight(device, "Desk Strip")
+        entity._last_state = MagicMock(
+            state="on",
+            attributes={ATTR_RGB_COLOR: [255, 64, 0], ATTR_BRIGHTNESS: 120},
+        )
+
+        await entity.async_added_to_hass()
+        assert entity.is_on is True
+        assert entity.rgb_color == (255, 64, 0)
+        assert entity.brightness == 120
+
+        # Corrupted persisted state is ignored safely
+        device2 = SurplifeBLEDevice(hass, entry, "AA:BB:CC:DD:EE:FF")
+        entity2 = SurplifeBLELight(device2, "Desk Strip")
+        entity2._last_state = MagicMock(
+            state="off",
+            attributes={ATTR_RGB_COLOR: "bad", ATTR_BRIGHTNESS: 0},
+        )
+        await entity2.async_added_to_hass()
+        assert entity2.is_on is False
+        assert entity2.rgb_color == (255, 255, 255)
+        assert entity2.brightness == 255
+
+    asyncio.run(_run())
+
+
 def test_integration_setup_and_unload_wires_runtime_data() -> None:
-    """async_setup_entry stores device in runtime_data and registers teardown."""
+    """async_setup_entry stores device in runtime_data and unload shuts it down."""
 
     async def _run() -> None:
         hass = MagicMock()
@@ -107,6 +142,22 @@ def test_integration_setup_and_unload_wires_runtime_data() -> None:
 
             assert await async_unload_entry(hass, entry) is True
             hass.config_entries.async_unload_platforms.assert_awaited_once()
-            await entry.runtime_data.async_shutdown()
+            assert entry.runtime_data._shutting_down is True
+
+    asyncio.run(_run())
+
+
+def test_integration_setup_rejects_missing_address() -> None:
+    """Missing or blank CONF_ADDRESS raises ConfigEntryError."""
+    from homeassistant.exceptions import ConfigEntryError
+
+    async def _run() -> None:
+        hass = MagicMock()
+        entry: ConfigEntry[Any] = ConfigEntry(data={}, title="Broken")
+        try:
+            await async_setup_entry(hass, entry)
+        except ConfigEntryError:
+            return
+        raise AssertionError("Expected ConfigEntryError")
 
     asyncio.run(_run())

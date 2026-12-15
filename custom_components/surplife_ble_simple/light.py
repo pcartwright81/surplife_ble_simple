@@ -10,10 +10,12 @@ from homeassistant.components.light import (
     ColorMode,
     LightEntity,
 )
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import SurplifeConfigEntry
 from .const import DOMAIN
@@ -21,7 +23,7 @@ from .device import SurplifeBLEDevice
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
+    _hass: HomeAssistant,
     config_entry: SurplifeConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -30,7 +32,7 @@ async def async_setup_entry(
     async_add_entities([SurplifeBLELight(device, config_entry.title)])
 
 
-class SurplifeBLELight(LightEntity):
+class SurplifeBLELight(RestoreEntity, LightEntity):
     """Surplife BLE Light Entity."""
 
     _attr_has_entity_name = True
@@ -41,6 +43,7 @@ class SurplifeBLELight(LightEntity):
 
     def __init__(self, device: SurplifeBLEDevice, name: str) -> None:
         """Initialize the light entity."""
+        super().__init__()
         self._device = device
         normalized_mac = dr.format_mac(device.address)
         self._attr_unique_id = normalized_mac
@@ -77,8 +80,20 @@ class SurplifeBLELight(LightEntity):
         return self._device.brightness
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to device state updates when added to Home Assistant."""
+        """Restore prior state and subscribe to live device updates."""
         await super().async_added_to_hass()
+        last_state = await self.async_get_last_state()
+        if last_state is not None:
+            restored_on: bool | None = None
+            if last_state.state == STATE_ON:
+                restored_on = True
+            elif last_state.state == STATE_OFF:
+                restored_on = False
+            self._device.restore_state(
+                is_on=restored_on,
+                rgb_color=last_state.attributes.get(ATTR_RGB_COLOR),
+                brightness=last_state.attributes.get(ATTR_BRIGHTNESS),
+            )
         self.async_on_remove(self._device.register_callback(self._handle_device_update))
 
     @callback
@@ -92,6 +107,6 @@ class SurplifeBLELight(LightEntity):
         brightness = kwargs.get(ATTR_BRIGHTNESS)
         await self._device.async_turn_on(rgb_color=rgb, brightness=brightness)
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
+    async def async_turn_off(self, **_kwargs: Any) -> None:
         """Turn the light off."""
         await self._device.async_turn_off()

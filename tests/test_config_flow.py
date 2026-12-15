@@ -124,3 +124,69 @@ def test_bluetooth_discovery_aborts_if_already_configured() -> None:
             await flow.async_step_bluetooth(info)
 
     asyncio.run(_run())
+
+
+def test_user_flow_succeeds_even_when_discovery_flow_in_progress() -> None:
+    """Manual setup passes raise_on_progress=False so auto-discovery does not block it."""
+
+    async def _run() -> None:
+        surplife = BluetoothServiceInfoBleak(
+            name="  Desk\x00\nLight  ",
+            address="AA:BB:CC:DD:EE:02",
+            service_uuids=[SERVICE_UUID],
+        )
+        # Second adapter reports same MAC without a name; should not erase good name
+        unnamed_dup = BluetoothServiceInfoBleak(
+            name="   ",
+            address="aa:bb:cc:dd:ee:02",
+            service_uuids=[SERVICE_UUID],
+        )
+        flow = _make_flow()
+        flow._in_progress_ids.add("aa:bb:cc:dd:ee:02")
+
+        with patch(
+            "custom_components.surplife_ble_simple.config_flow.bluetooth.async_discovered_service_info",
+            return_value=[surplife, unnamed_dup],
+        ):
+            form = await flow.async_step_user()
+            assert form["type"] == "form"
+
+            result = await flow.async_step_user(
+                user_input={CONF_ADDRESS: "aa:bb:cc:dd:ee:02"}
+            )
+            assert result["type"] == "create_entry"
+            assert result["title"] == "DeskLight"
+            assert flow._last_raise_on_progress is False
+
+    asyncio.run(_run())
+
+
+def test_bluetooth_confirm_without_discovery_info_aborts_cleanly() -> None:
+    """Calling confirm without prior discovery info aborts cleanly instead of asserting."""
+
+    async def _run() -> None:
+        flow = _make_flow()
+        result = await flow.async_step_bluetooth_confirm()
+        assert result == {"type": "abort", "reason": "no_devices_found"}
+
+    asyncio.run(_run())
+
+
+def test_bluetooth_confirm_rechecks_configured_before_creating_entry() -> None:
+    """Confirm step aborts if another flow configured the device before submission."""
+
+    async def _run() -> None:
+        info = BluetoothServiceInfoBleak(
+            name="Porch Strip",
+            address="AA:BB:CC:DD:EE:03",
+            service_uuids=[SERVICE_UUID],
+        )
+        flow = _make_flow()
+        form = await flow.async_step_bluetooth(info)
+        assert form["type"] == "form"
+
+        flow._configured_ids.add("aa:bb:cc:dd:ee:03")
+        with pytest.raises(AbortFlow, match="already_configured"):
+            await flow.async_step_bluetooth_confirm(user_input={})
+
+    asyncio.run(_run())

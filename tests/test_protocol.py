@@ -64,6 +64,56 @@ def test_brightness_validation_and_scaling() -> None:
     assert scale_rgb_by_brightness((255, 100, 50), 128) == (128, 50, 25)
 
 
+def test_crc16_matches_standard_modbus_vector() -> None:
+    """Table-driven CRC-16/MODBUS matches the canonical '123456789' check value 0x4B37."""
+    assert crc16_modbus(b"123456789") == (0x4B37).to_bytes(2, "little")
+    assert crc16_modbus(bytearray(b"123456789")) == b"\x37\x4b"
+    assert crc16_modbus(memoryview(b"123456789")) == b"\x37\x4b"
+
+
+def test_validate_rgb_accepts_list_and_rounds_finite_floats() -> None:
+    """RGB validation accepts lists/tuples and finite floats."""
+    assert validate_rgb([10, 20.6, 30.2]) == (10, 21, 30)
+
+
+@pytest.mark.parametrize(
+    "invalid_rgb",
+    [
+        "123",
+        b"\x01\x02\x03",
+        bytearray(b"\x01\x02\x03"),
+        {1: 0, 2: 0, 3: 0},
+        (True, 0, 0),
+        (0, False, 0),
+        (0, 0, "10"),
+    ],
+)
+def test_validate_rgb_rejects_invalid_types(invalid_rgb: object) -> None:
+    """RGB validation rejects strings, bytes, mappings, and booleans."""
+    with pytest.raises(TypeError):
+        validate_rgb(invalid_rgb)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "invalid_value",
+    [float("nan"), float("inf"), float("-inf")],
+)
+def test_validate_rejects_non_finite_floats(invalid_value: float) -> None:
+    """Non-finite floats raise ValueError rather than OverflowError."""
+    with pytest.raises(ValueError):
+        validate_rgb((invalid_value, 0, 0))
+    with pytest.raises(ValueError):
+        validate_brightness(invalid_value)
+
+
+def test_validate_brightness_rejects_bool_and_non_numeric() -> None:
+    """Brightness validation rejects booleans and non-numeric types."""
+    with pytest.raises(TypeError):
+        validate_brightness(True)
+    with pytest.raises(TypeError):
+        validate_brightness("128")  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(
     ("payload", "expected"),
     [

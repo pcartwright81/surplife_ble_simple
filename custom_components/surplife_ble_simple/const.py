@@ -22,6 +22,14 @@ CMD_OFF: Final = bytes([0xA0, 0x11, 0x04, 0x00, 0x70, 0xE1])
 # RGB command header
 HEADER_RGB: Final = bytes([0xA0, 0x04, 0x1A])
 
+# Protocol bounds and framing constants
+RGB_CHANNEL_COUNT: Final = 3
+CHANNEL_MIN: Final = 0
+CHANNEL_MAX: Final = 255
+RGB_PADDING: Final = bytes(5)
+NOTIFY_MIN_LENGTH: Final = 4
+MAX_DEVICE_NAME_LENGTH: Final = 64
+
 # Notification packet constants
 NOTIFY_HEADER: Final = 0xA1
 NOTIFY_CMD_STATE: Final = 0x66
