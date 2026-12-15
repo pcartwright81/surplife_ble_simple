@@ -123,6 +123,7 @@ def _install_homeassistant_shims() -> None:
     ha_dr = types.ModuleType("homeassistant.helpers.device_registry")
     ha_entity = types.ModuleType("homeassistant.helpers.entity")
     ha_ep = types.ModuleType("homeassistant.helpers.entity_platform")
+    ha_restore = types.ModuleType("homeassistant.helpers.restore_state")
 
     class Platform(StrEnum):
         LIGHT = "light"
@@ -130,6 +131,8 @@ def _install_homeassistant_shims() -> None:
     ha_const.CONF_ADDRESS = "address"  # type: ignore[attr-defined]
     ha_const.EVENT_HOMEASSISTANT_STOP = "homeassistant_stop"  # type: ignore[attr-defined]
     ha_const.Platform = Platform  # type: ignore[attr-defined]
+    ha_const.STATE_ON = "on"  # type: ignore[attr-defined]
+    ha_const.STATE_OFF = "off"  # type: ignore[attr-defined]
 
     def callback(func: Callable[..., Any]) -> Callable[..., Any]:
         return func
@@ -147,7 +150,11 @@ def _install_homeassistant_shims() -> None:
     class HomeAssistantError(Exception):
         pass
 
+    class ConfigEntryError(HomeAssistantError):
+        pass
+
     ha_exc.HomeAssistantError = HomeAssistantError  # type: ignore[attr-defined]
+    ha_exc.ConfigEntryError = ConfigEntryError  # type: ignore[attr-defined]
 
     class AbortFlow(Exception):
         def __init__(self, reason: str) -> None:
@@ -188,11 +195,16 @@ def _install_homeassistant_shims() -> None:
             self.context: dict[str, Any] = {}
             self._unique_id: str | None = None
             self._configured_ids: set[str] = set()
+            self._in_progress_ids: set[str] = set()
             self._confirm_only = False
+            self._last_raise_on_progress: bool | None = None
 
         async def async_set_unique_id(
             self, unique_id: str | None = None, *, raise_on_progress: bool = True
         ) -> None:
+            self._last_raise_on_progress = raise_on_progress
+            if raise_on_progress and unique_id in self._in_progress_ids:
+                raise AbortFlow("already_in_progress")
             self._unique_id = unique_id
 
         def _abort_if_unique_id_configured(self) -> None:
@@ -263,6 +275,7 @@ def _install_homeassistant_shims() -> None:
     ha_bt.async_ble_device_from_address = _not_patched  # type: ignore[attr-defined]
     ha_bt.async_address_present = lambda hass, addr, connectable=True: False  # type: ignore[attr-defined]
     ha_bt.async_register_callback = lambda hass, cb, matcher, mode: (lambda: None)  # type: ignore[attr-defined]
+    ha_bt.async_track_unavailable = lambda hass, cb, addr, connectable=True: (lambda: None)  # type: ignore[attr-defined]
     ha_bt.async_discovered_service_info = lambda hass, connectable=True: []  # type: ignore[attr-defined]
 
     class ColorMode(StrEnum):
@@ -290,27 +303,38 @@ def _install_homeassistant_shims() -> None:
         def async_write_ha_state(self) -> None:
             pass
 
+    class RestoreEntity:
+        _last_state: Any = None
+
+        async def async_added_to_hass(self) -> None:
+            await super().async_added_to_hass()  # type: ignore[misc]
+
+        async def async_get_last_state(self) -> Any:
+            return self._last_state
+
     ha_light.ATTR_RGB_COLOR = "rgb_color"  # type: ignore[attr-defined]
     ha_light.ATTR_BRIGHTNESS = "brightness"  # type: ignore[attr-defined]
     ha_light.ColorMode = ColorMode  # type: ignore[attr-defined]
     ha_light.LightEntity = LightEntity  # type: ignore[attr-defined]
 
     def format_mac(mac: str) -> str:
-        to_test = mac
+        to_test = mac.strip()
         if len(to_test) == 17 and to_test.count(":") == 5:
             return to_test.lower()
         if len(to_test) == 17 and to_test.count("-") == 5:
             return to_test.replace("-", ":").lower()
         return to_test.lower()
 
-    ha_dr.CONNECTION_BLUETOOTH = "bluetooth"  # type: ignore[attr-defined]
-    ha_dr.format_mac = format_mac  # type: ignore[attr-defined]
-
-    class DeviceInfo(dict):
+    class DeviceInfo(dict[str, Any]):
         pass
+
+    ha_dr.CONNECTION_BLUETOOTH = "bluetooth"  # type: ignore[attr-defined]
+    ha_dr.DeviceInfo = DeviceInfo  # type: ignore[attr-defined]
+    ha_dr.format_mac = format_mac  # type: ignore[attr-defined]
 
     ha_entity.DeviceInfo = DeviceInfo  # type: ignore[attr-defined]
     ha_ep.AddEntitiesCallback = Callable[..., None]  # type: ignore[attr-defined]
+    ha_restore.RestoreEntity = RestoreEntity  # type: ignore[attr-defined]
 
     ha.config_entries = ha_ce  # type: ignore[attr-defined]
     ha.components = ha_comp  # type: ignore[attr-defined]
@@ -320,6 +344,7 @@ def _install_homeassistant_shims() -> None:
     ha_helpers.device_registry = ha_dr  # type: ignore[attr-defined]
     ha_helpers.entity = ha_entity  # type: ignore[attr-defined]
     ha_helpers.entity_platform = ha_ep  # type: ignore[attr-defined]
+    ha_helpers.restore_state = ha_restore  # type: ignore[attr-defined]
 
     for name, module in [
         ("homeassistant", ha),
@@ -334,6 +359,7 @@ def _install_homeassistant_shims() -> None:
         ("homeassistant.helpers.device_registry", ha_dr),
         ("homeassistant.helpers.entity", ha_entity),
         ("homeassistant.helpers.entity_platform", ha_ep),
+        ("homeassistant.helpers.restore_state", ha_restore),
     ]:
         sys.modules[name] = module
 
